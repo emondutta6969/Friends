@@ -1,296 +1,1199 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="light">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Best Friend Quiz</title>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <style>
-        .hidden { display: none !important; }
-        .choice-btn { transition: all 0.2s; }
-        .choice-btn:hover { border-color: #3b82f6; background-color: #eff6ff; }
-        .choice-btn.selected { border-color: #3b82f6; background-color: #eff6ff; box-shadow: 0 4px 6px -1px rgba(59, 130, 246, 0.2); }
-    </style>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <title>EDS Dynamic QR</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: { extend: { fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] } } }
+    };
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body { font-family: 'Inter', system-ui, sans-serif; }
+    .fade-in { animation: fadeIn 0.16s ease-out; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+    .hidden-view { display: none !important; }
+    button { cursor: pointer; touch-action: manipulation; }
+    .btn-action {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      min-height: 36px;
+      padding: 6px 8px;
+      border-radius: 10px;
+      font-size: 12px;
+      font-weight: 500;
+      white-space: nowrap;
+      transition: all 0.15s ease;
+    }
+    .btn-action svg { width: 14px; height: 14px; flex-shrink: 0; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-thumb { background: rgba(100,116,139,0.35); border-radius: 9999px; }
+  </style>
 </head>
-<body class="bg-slate-100 text-slate-900 font-sans min-h-screen flex justify-center">
+<body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 antialiased min-h-screen transition-colors">
 
-    <div class="w-full max-w-md bg-white shadow-2xl min-h-screen relative overflow-hidden flex flex-col">
-        
-        <!-- Screen 1: Home (Create Quiz) -->
-        <div id="screen-home" class="screen flex flex-col items-center justify-center min-h-screen p-6 bg-gradient-to-br from-amber-50 to-orange-50 hidden">
-            <div class="text-center w-full">
-                <div class="text-5xl mb-4">👑</div>
-                <h1 class="text-3xl font-extrabold mb-2">Best Friend Quiz</h1>
-                <p class="text-slate-500 mb-8">Dare your friends to prove how well they know you!</p>
-                <input type="text" id="creator-name" placeholder="Enter your name" class="w-full px-6 py-4 text-lg border-2 border-slate-200 rounded-2xl mb-4 text-center outline-none focus:border-amber-500">
-                <button onclick="startCreate()" class="w-full bg-gradient-to-r from-amber-500 to-orange-500 text-white px-8 py-4 rounded-2xl text-lg font-bold shadow-lg">Create Your Quiz</button>
-            </div>
+  <!-- Toast Container -->
+  <div id="toast-container" class="fixed top-4 right-4 z-[100] flex flex-col gap-2 max-w-sm w-full px-4 sm:px-0 pointer-events-none"></div>
+
+  <!-- 1. PUBLIC REDIRECT VIEW -->
+  <div id="redirect-view" class="hidden-view min-h-screen flex items-center justify-center p-5 bg-slate-50 dark:bg-slate-950">
+    <div class="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm p-7 text-center">
+      <div id="redirect-loading" class="space-y-4">
+        <div class="w-11 h-11 mx-auto rounded-full border-4 border-indigo-200 border-t-indigo-600 animate-spin"></div>
+        <h1 class="text-lg font-semibold" id="redirect-status-title">Resolving QR Code...</h1>
+        <p class="text-sm text-slate-500 dark:text-slate-400">QR ID: <span id="redirect-qr-id" class="font-mono font-semibold text-slate-800 dark:text-slate-200"></span></p>
+        <p id="redirect-target-wrap" class="hidden text-xs text-slate-500 break-all">Destination: <span id="redirect-target-url" class="text-indigo-600 dark:text-indigo-400"></span></p>
+        <a id="redirect-manual-link" href="#" class="hidden inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 text-white text-sm font-medium mt-2">Open Link</a>
+      </div>
+      <div id="redirect-not-found" class="hidden space-y-4">
+        <div class="w-12 h-12 mx-auto rounded-full bg-rose-100 dark:bg-rose-900/30 flex items-center justify-center text-rose-600 dark:text-rose-400">
+          <i data-lucide="qr-code" class="w-6 h-6"></i>
         </div>
-
-        <!-- Screen 2: Home (Take Quiz) -->
-        <div id="screen-take-home" class="screen flex flex-col items-center justify-center min-h-screen p-6 bg-gradient-to-br from-indigo-50 to-purple-50 hidden">
-            <div class="text-center w-full">
-                <div class="text-5xl mb-4">🎮</div>
-                <h1 class="text-3xl font-extrabold mb-2"><span id="display-creator-name"></span>'s Quiz</h1>
-                <p class="text-slate-500 mb-8">How well do you know them?</p>
-                <input type="text" id="friend-name" placeholder="Enter your name" class="w-full px-6 py-4 text-lg border-2 border-slate-200 rounded-2xl mb-4 text-center outline-none focus:border-indigo-500">
-                <button onclick="startTake()" class="w-full bg-slate-900 text-white px-8 py-4 rounded-2xl text-lg font-bold shadow-lg">Start Quiz</button>
-            </div>
+        <h1 class="text-xl font-semibold">QR Code Not Found</h1>
+        <p class="text-sm text-slate-500 dark:text-slate-400">QR code <span id="nf-qr-id" class="font-mono font-medium"></span> does not exist or has been deleted.</p>
+        <button onclick="goHomeFromRedirect()" class="inline-flex items-center justify-center px-5 py-2.5 rounded-xl bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-sm font-medium">
+          Back to EDS Dynamic QR
+        </button>
+      </div>
+      <div id="redirect-error" class="hidden space-y-4">
+        <div class="w-12 h-12 mx-auto rounded-full bg-amber-100 dark:bg-amber-900/30 flex items-center justify-center text-amber-600 dark:text-amber-400">
+          <i data-lucide="alert-triangle" class="w-6 h-6"></i>
         </div>
-
-        <!-- Screen 3: Choose Language -->
-        <div id="screen-lang" class="screen flex flex-col items-center justify-center min-h-screen p-6 bg-gradient-to-br from-blue-50 to-cyan-50 hidden">
-            <div class="text-center w-full">
-                <div class="text-5xl mb-4">🌍</div>
-                <h1 class="text-3xl font-extrabold mb-2">Choose Language</h1>
-                <p class="text-slate-500 mb-8">Select your preferred language</p>
-                <div class="grid grid-cols-2 gap-4">
-                    <button onclick="selectLang('english')" class="bg-white border-2 border-slate-200 px-4 py-6 rounded-2xl text-lg font-bold hover:border-blue-500 hover:bg-blue-50">English</button>
-                    <button onclick="selectLang('bangla')" class="bg-white border-2 border-slate-200 px-4 py-6 rounded-2xl text-lg font-bold hover:border-blue-500 hover:bg-blue-50">বাংলা</button>
-                    <button onclick="selectLang('hindi')" class="bg-white border-2 border-slate-200 px-4 py-6 rounded-2xl text-lg font-bold hover:border-blue-500 hover:bg-blue-50">हिंदी</button>
-                    <button onclick="selectLang('hinglish')" class="bg-white border-2 border-slate-200 px-4 py-6 rounded-2xl text-lg font-bold hover:border-blue-500 hover:bg-blue-50">Hinglish</button>
-                </div>
-            </div>
-        </div>
-
-        <!-- Screen 4: Quiz Questions -->
-        <div id="screen-quiz" class="screen flex flex-col min-h-screen bg-slate-50 hidden">
-            <div class="px-6 py-6 bg-white border-b border-slate-200">
-                <div class="flex justify-between text-sm font-bold text-slate-500 mb-2">
-                    <span id="question-counter">Question 1 of 10</span>
-                </div>
-                <div class="w-full bg-slate-200 h-2 rounded-full">
-                    <div id="progress-bar" class="bg-blue-500 h-full rounded-full transition-all" style="width: 10%"></div>
-                </div>
-            </div>
-            <div class="flex-1 px-6 py-8 flex flex-col justify-center">
-                <h2 id="question-text" class="text-2xl font-bold text-slate-900 mb-8 text-center">Question goes here?</h2>
-                <div id="choices-container" class="space-y-4">
-                    <!-- Choices will be injected here -->
-                </div>
-            </div>
-        </div>
-
-        <!-- Screen 5: Share Link -->
-        <div id="screen-share" class="screen flex flex-col items-center justify-center min-h-screen p-6 bg-slate-50 hidden">
-            <div class="w-full bg-white rounded-3xl shadow-xl p-8 text-center">
-                <div class="text-5xl mb-4">🔗</div>
-                <h1 class="text-2xl font-bold mb-2">Quiz Created!</h1>
-                <p class="text-slate-500 mb-6">Share this link with your friends.</p>
-                <input type="text" id="share-link" readonly class="w-full px-4 py-3 bg-slate-100 border border-slate-200 rounded-xl mb-4 text-sm text-center outline-none">
-                <button onclick="copyLink()" class="w-full bg-green-500 text-white px-6 py-4 rounded-xl font-bold mb-3 shadow-lg shadow-green-500/30">Copy Link</button>
-                <button onclick="shareWhatsApp()" class="w-full bg-[#25D366] text-white px-6 py-4 rounded-xl font-bold shadow-lg shadow-green-500/30">Share on WhatsApp</button>
-            </div>
-        </div>
-
-        <!-- Screen 6: Result -->
-        <div id="screen-result" class="screen flex flex-col items-center justify-center min-h-screen p-6 bg-slate-50 hidden">
-            <div class="w-full bg-white rounded-3xl shadow-xl p-8 text-center">
-                <div class="text-6xl mb-4">🏆</div>
-                <h1 class="text-3xl font-extrabold mb-2">Your Score</h1>
-                <div class="text-6xl font-black text-indigo-600 mb-6"><span id="final-score">0</span>/10</div>
-                <p id="result-message" class="text-slate-500 mb-8 font-medium">Great job!</p>
-                <button onclick="window.location.href = window.location.pathname" class="w-full bg-slate-900 text-white px-6 py-4 rounded-xl font-bold shadow-lg">Create Your Own Quiz</button>
-            </div>
-        </div>
-
+        <h1 class="text-xl font-semibold">Redirect Error</h1>
+        <p id="redirect-error-msg" class="text-sm text-slate-500 dark:text-slate-400 break-words">Unable to resolve QR redirect.</p>
+        <button onclick="goHomeFromRedirect()" class="inline-flex items-center justify-center px-5 py-2.5 rounded-xl bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-sm font-medium">
+          Back to Dashboard
+        </button>
+      </div>
     </div>
+  </div>
 
-    <script>
-        // --- Quiz Data (4 Languages) ---
-        const QUESTIONS = {
-            english: [
-                { q: "What is my favorite color?", c: ["Black", "Blue", "Red", "White"] },
-                { q: "What is my favorite food?", c: ["Pizza", "Burger", "Biryani", "Pasta"] },
-                { q: "Where would I love to travel?", c: ["Mountains", "Beaches", "City", "Forest"] },
-                { q: "What is my favorite season?", c: ["Summer", "Winter", "Monsoon", "Spring"] },
-                { q: "What do I do in my free time?", c: ["Sleep", "Watch Movies", "Play Games", "Read"] },
-                { q: "What is my favorite drink?", c: ["Tea", "Coffee", "Juice", "Cold Drink"] },
-                { q: "What kind of movies do I like?", c: ["Action", "Comedy", "Horror", "Romantic"] },
-                { q: "Am I a morning person or night owl?", c: ["Morning Person", "Night Owl", "Both", "None"] },
-                { q: "What is my dream pet?", c: ["Dog", "Cat", "Bird", "Fish"] },
-                { q: "What is my favorite dessert?", c: ["Ice Cream", "Cake", "Chocolate", "Sweets"] }
-            ],
-            bangla: [
-                { q: "আমার প্রিয় রং কী?", c: ["কালো", "নীল", "লাল", "সাদা"] },
-                { q: "আমার প্রিয় খাবার কী?", c: ["পিজ্জা", "বার্গার", "বিরিয়ানি", "পাস্তা"] },
-                { q: "আমি কোথায় ঘুরতে যেতে পছন্দ করি?", c: ["পাহাড়", "সমুদ্র সৈকত", "শহর", "জঙ্গল"] },
-                { q: "আমার প্রিয় ঋতু কোনটি?", c: ["গ্রীষ্ম", "শীত", "বর্ষা", "বসন্ত"] },
-                { q: "অবসর সময়ে আমি কী করি?", c: ["ঘুমাই", "সিনেমা দেখি", "গেম খেলি", "বই পড়ি"] },
-                { q: "আমার প্রিয় পানীয় কী?", c: ["চা", "কফি", "জুস", "কোল্ড ড্রিংক"] },
-                { q: "আমি কোন ধরনের সিনেমা পছন্দ করি?", c: ["অ্যাকশন", "কমেডি", "হরর", "রোমান্টিক"] },
-                { q: "আমি কি সকালে উঠতে পছন্দ করি নাকি রাত জাগতে?", c: ["সকালে ওঠা", "রাত জাগা", "দুটোই", "কোনোটিই নয়"] },
-                { q: "আমার স্বপ্নের পোষা প্রাণী কী?", c: ["কুকুর", "বিড়াল", "পাখি", "মাছ"] },
-                { q: "আমার প্রিয় মিষ্টি খাবার কী?", c: ["আইসক্রিম", "কেক", "চকলেট", "মিষ্টি"] }
-            ],
-            hindi: [
-                { q: "मेरा पसंदीदा रंग क्या है?", c: ["काला", "नीला", "लाल", "सफेद"] },
-                { q: "मेरा पसंदीदा खाना क्या है?", c: ["पिज्जा", "बर्गर", "बिरयानी", "पास्ता"] },
-                { q: "मुझे कहाँ घूमना पसंद है?", c: ["पहाड़", "समुद्र तट", "शहर", "जंगल"] },
-                { q: "मेरा पसंदीदा मौसम कौन सा है?", c: ["गर्मी", "सर्दी", "मानसून", "वसंत"] },
-                { q: "मैं खाली समय में क्या करता हूँ?", c: ["सोता हूँ", "फिल्में देखता हूँ", "गेम खेलता हूँ", "पढ़ता हूँ"] },
-                { q: "मेरा पसंदीदा पेय क्या है?", c: ["चाय", "कॉफी", "जूस", "कोल्ड ड्रिंक"] },
-                { q: "मुझे किस तरह की फिल्में पसंद हैं?", c: ["एक्शन", "कॉमेडी", "हॉरर", "रोमांटिक"] },
-                { q: "क्या मैं सुबह जल्दी उठने वाला व्यक्ति हूँ या रात में जागने वाला?", c: ["सुबह उठने वाला", "रात में जागने वाला", "दोनों", "कोई नहीं"] },
-                { q: "मेरा सपनों का पालतू जानवर कौन सा है?", c: ["कुत्ता", "बिल्ली", "पक्षी", "मछली"] },
-                { q: "मेरी पसंदीदा मिठाई क्या है?", c: ["आइसक्रीम", "केक", "चॉकलेट", "मिठाई"] }
-            ],
-            hinglish: [
-                { q: "Mera favorite color kya hai?", c: ["Black", "Blue", "Red", "White"] },
-                { q: "Mera favorite food kya hai?", c: ["Pizza", "Burger", "Biryani", "Pasta"] },
-                { q: "Mujhe kahan ghumna pasand hai?", c: ["Mountains", "Beaches", "City", "Forest"] },
-                { q: "Mera favorite season kaun sa hai?", c: ["Summer", "Winter", "Monsoon", "Spring"] },
-                { q: "Main free time mein kya karta hu?", c: ["Sota hu", "Movies dekhta hu", "Games khelta hu", "Padhta hu"] },
-                { q: "Mera favorite drink kya hai?", c: ["Chai", "Coffee", "Juice", "Cold Drink"] },
-                { q: "Mujhe kis tarah ki movies pasand hai?", c: ["Action", "Comedy", "Horror", "Romantic"] },
-                { q: "Kya main morning person hu ya night owl?", c: ["Morning Person", "Night Owl", "Dono", "Koi nahi"] },
-                { q: "Mera dream pet kaun sa hai?", c: ["Dog", "Cat", "Bird", "Fish"] },
-                { q: "Meri favorite sweet dish kya hai?", c: ["Ice Cream", "Cake", "Chocolate", "Sweets"] }
-            ]
+  <!-- 2. AUTH VIEW -->
+  <div id="auth-view" class="hidden-view min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-slate-50 via-white to-indigo-50/40 dark:from-slate-950 dark:via-slate-950 dark:to-slate-900">
+    <div class="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm p-6 sm:p-8 fade-in">
+      <div class="flex items-center justify-between mb-6">
+        <div class="flex items-center gap-2.5">
+          <div class="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-sm">
+            <i data-lucide="qr-code" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <h1 class="text-base font-bold tracking-tight">EDS Dynamic QR</h1>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Realtime Database Edition</p>
+          </div>
+        </div>
+        <button onclick="toggleTheme()" class="w-9 h-9 inline-flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800" title="Toggle theme">
+          <i data-lucide="moon" class="w-4 h-4 dark:hidden"></i>
+          <i data-lucide="sun" class="w-4 h-4 hidden dark:block"></i>
+        </button>
+      </div>
+
+      <h2 id="auth-heading" class="text-xl font-semibold mb-1">Welcome back</h2>
+      <p id="auth-sub" class="text-sm text-slate-500 dark:text-slate-400 mb-6">Sign in to manage your collections and dynamic QR codes.</p>
+
+      <form id="auth-form" class="space-y-4">
+        <div>
+          <label class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1.5">Email Address</label>
+          <input id="auth-email" type="email" required placeholder="you@gmail.com"
+            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        </div>
+        <div id="auth-password-wrap">
+          <label class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1.5">Password</label>
+          <input id="auth-password" type="password" placeholder="Enter your password"
+            class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        </div>
+        <div id="auth-error" class="hidden text-xs text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-900/20 border border-rose-200 dark:border-rose-800 rounded-lg px-3 py-2 break-words"></div>
+        <button id="auth-submit" type="submit"
+          class="w-full min-h-[44px] py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99] text-white text-sm font-semibold transition-all">
+          Sign In
+        </button>
+      </form>
+
+      <div class="mt-5 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+        <button id="auth-toggle-mode" type="button" class="text-indigo-600 dark:text-indigo-400 font-medium hover:underline py-1">Create an account</button>
+        <button id="auth-forgot-btn" type="button" class="hover:text-slate-800 dark:hover:text-slate-200 hover:underline py-1">Forgot password?</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3. MAIN APP VIEW -->
+  <div id="app-view" class="hidden-view min-h-screen flex">
+    <div id="sidebar-overlay" onclick="toggleSidebar(false)" class="fixed inset-0 bg-slate-900/40 z-30 hidden lg:hidden"></div>
+
+    <aside id="sidebar" class="fixed lg:sticky top-0 left-0 z-40 h-screen w-64 bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 flex flex-col transform -translate-x-full lg:translate-x-0 transition-transform duration-200">
+      <div class="h-16 px-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+        <div class="flex items-center gap-2.5">
+          <div class="w-8 h-8 rounded-lg bg-indigo-600 text-white flex items-center justify-center shrink-0">
+            <i data-lucide="qr-code" class="w-4 h-4"></i>
+          </div>
+          <span class="font-bold text-sm tracking-tight truncate">EDS Dynamic QR</span>
+        </div>
+        <button onclick="toggleSidebar(false)" class="lg:hidden w-8 h-8 inline-flex items-center justify-center rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <nav class="flex-1 p-3 space-y-1 overflow-y-auto">
+        <button data-nav="dashboard" onclick="navigate('dashboard')" class="nav-btn w-full min-h-[42px] flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors">
+          <i data-lucide="layout-dashboard" class="w-4 h-4 shrink-0"></i> Dashboard
+        </button>
+        <button data-nav="collections" onclick="navigate('collections')" class="nav-btn w-full min-h-[42px] flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors">
+          <i data-lucide="folder" class="w-4 h-4 shrink-0"></i> My Collections
+        </button>
+        <button data-nav="qrcodes" onclick="navigate('qrcodes')" class="nav-btn w-full min-h-[42px] flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors">
+          <i data-lucide="qr-code" class="w-4 h-4 shrink-0"></i> All QR Codes
+        </button>
+        <button data-nav="settings" onclick="navigate('settings')" class="nav-btn w-full min-h-[42px] flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors">
+          <i data-lucide="settings" class="w-4 h-4 shrink-0"></i> Settings
+        </button>
+      </nav>
+
+      <div class="p-3 border-t border-slate-200 dark:border-slate-800 space-y-2">
+        <div class="px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800/60">
+          <p class="text-[11px] text-slate-500 dark:text-slate-400">Signed in as</p>
+          <p id="user-email-display" class="text-xs font-medium truncate"></p>
+        </div>
+        <button onclick="handleLogout()" class="w-full min-h-[40px] flex items-center gap-3 px-3.5 py-2 rounded-xl text-sm font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-900/20 transition-colors">
+          <i data-lucide="log-out" class="w-4 h-4 shrink-0"></i> Logout
+        </button>
+      </div>
+    </aside>
+
+    <div class="flex-1 flex flex-col min-w-0">
+      <header class="h-16 sticky top-0 z-20 bg-white/95 dark:bg-slate-900/95 backdrop-blur border-b border-slate-200 dark:border-slate-800 px-3 sm:px-6 flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <button onclick="toggleSidebar(true)" class="lg:hidden w-9 h-9 inline-flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 shrink-0">
+            <i data-lucide="menu" class="w-4 h-4"></i>
+          </button>
+          <h1 id="page-title" class="text-base sm:text-lg font-semibold truncate">Dashboard</h1>
+          <span id="sync-badge" class="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 shrink-0">
+            <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Live Sync
+          </span>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <button onclick="openQrModal()" class="min-h-[38px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.98] text-white text-xs sm:text-sm font-medium whitespace-nowrap transition-all">
+            <i data-lucide="plus" class="w-4 h-4 shrink-0"></i>
+            <span>Create QR</span>
+          </button>
+          <button onclick="toggleTheme()" class="w-9 h-9 inline-flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 shrink-0" title="Toggle theme">
+            <i data-lucide="moon" class="w-4 h-4 dark:hidden"></i>
+            <i data-lucide="sun" class="w-4 h-4 hidden dark:block"></i>
+          </button>
+        </div>
+      </header>
+
+      <div id="sync-error-banner" class="hidden mx-3 sm:mx-6 mt-3 p-3 rounded-xl bg-rose-50 dark:bg-rose-900/20 border border-rose-200 dark:border-rose-800 text-xs text-rose-700 dark:text-rose-300 break-words"></div>
+      <main id="main-content" class="flex-1 p-3 sm:p-6 max-w-7xl w-full mx-auto fade-in"></main>
+    </div>
+  </div>
+
+  <!-- MODAL CONTAINER -->
+  <div id="modal-backdrop" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+    <div id="modal-box" class="w-full max-w-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl overflow-hidden fade-in my-auto"></div>
+  </div>
+
+  <!-- BOOT LOADER -->
+  <div id="boot-loader" class="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-slate-950">
+    <div class="text-center space-y-3">
+      <div class="w-10 h-10 mx-auto rounded-full border-4 border-indigo-200 border-t-indigo-600 animate-spin"></div>
+      <p class="text-xs font-medium text-slate-500">Loading EDS Dynamic QR...</p>
+    </div>
+  </div>
+
+  <script type="module">
+    import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import {
+      getAuth, onAuthStateChanged, signInWithEmailAndPassword,
+      createUserWithEmailAndPassword, sendPasswordResetEmail, signOut
+    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+    import {
+      getDatabase, ref, get, set, update, onValue, off, serverTimestamp
+    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+
+    // ===================== FIREBASE CONFIG =====================
+    // Check Data tab in Realtime Database to confirm databaseURL matches exactly
+    const firebaseConfig = {
+      apiKey: "AIzaSyCLmt4R8igloto18EmeYfOT-XibTtsUNyo",
+      authDomain: "eds-dinamic-qr.firebaseapp.com",
+      projectId: "eds-dinamic-qr",
+      databaseURL: "https://eds-dinamic-qr-default-rtdb.asia-southeast1.firebasedatabase.app",
+      storageBucket: "eds-dinamic-qr.firebasestorage.app",
+      messagingSenderId: "426255927587",
+      appId: "1:426255927587:web:4f25289f84df1df8ebe496"
+    };
+
+    const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getDatabase(app);
+
+    // ===================== STATE =====================
+    function detectDefaultBaseUrl() {
+      if (window.location.origin && window.location.origin !== 'null' && /^https?:\/\//i.test(window.location.origin)) {
+        return window.location.origin;
+      }
+      return 'https://eds-dinamic-qr.web.app';
+    }
+
+    const state = {
+      user: null,
+      page: 'dashboard',
+      authMode: 'login',
+      collections: [],
+      qrCodes: [],
+      activeCollectionId: null,
+      search: '',
+      filterCollection: 'all',
+      sortBy: 'newest',
+      colRef: null,
+      qrRef: null,
+      baseUrl: localStorage.getItem('eds_base_url') || detectDefaultBaseUrl(),
+      urlFormat: localStorage.getItem('eds_url_format') || 'query'
+    };
+
+    // ===================== THEME =====================
+    if (localStorage.getItem('eds_theme') === 'dark') document.documentElement.classList.add('dark');
+    window.toggleTheme = () => {
+      const isDark = document.documentElement.classList.toggle('dark');
+      localStorage.setItem('eds_theme', isDark ? 'dark' : 'light');
+    };
+
+    // ===================== HELPERS =====================
+    function setSyncStatus(ok, msg = '') {
+      const badge = document.getElementById('sync-badge');
+      const banner = document.getElementById('sync-error-banner');
+      if (!badge || !banner) return;
+      if (ok) {
+        badge.className = 'hidden sm:inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 shrink-0';
+        badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Live Sync';
+        banner.classList.add('hidden');
+      } else {
+        badge.className = 'hidden sm:inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-rose-50 text-rose-700 dark:bg-rose-900/30 dark:text-rose-300 border border-rose-200 dark:border-rose-800 shrink-0';
+        badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span> Sync Error';
+        banner.textContent = msg || 'Database sync error. Check Realtime Database Rules.';
+        banner.classList.remove('hidden');
+      }
+    }
+
+    function showToast(type, title, desc = '') {
+      const container = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      const borderMap = {
+        success: 'border-emerald-200 dark:border-emerald-800',
+        error: 'border-rose-200 dark:border-rose-800',
+        info: 'border-indigo-200 dark:border-indigo-800'
+      };
+      el.className = `pointer-events-auto border bg-white dark:bg-slate-900 rounded-xl shadow-lg p-3.5 fade-in ${borderMap[type] || borderMap.info}`;
+      el.innerHTML = `
+        <p class="text-sm font-semibold text-slate-900 dark:text-slate-100">${escapeHtml(title)}</p>
+        ${desc ? `<p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5 break-all">${escapeHtml(desc)}</p>` : ''}
+      `;
+      container.appendChild(el);
+      setTimeout(() => el.remove(), 3500);
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+    }
+
+    function validateUrl(raw) {
+      const trimmed = String(raw || '').trim();
+      if (!trimmed) return { valid: false, error: 'Destination URL is required.' };
+      const lower = trimmed.toLowerCase();
+      if (lower.startsWith('javascript:') || lower.startsWith('data:') || lower.startsWith('vbscript:') || lower.startsWith('file:')) {
+        return { valid: false, error: 'Unsafe URL protocol detected. Only http:// and https:// are allowed.' };
+      }
+      const normalized = /^https?:\/\//i.test(trimmed) ? trimmed : 'https://' + trimmed;
+      try {
+        const parsed = new URL(normalized);
+        if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+          return { valid: false, error: 'Only http:// and https:// URLs are permitted.' };
+        }
+        if (!parsed.hostname || !parsed.hostname.includes('.')) {
+          return { valid: false, error: 'Please enter a valid domain (e.g., https://example.com).' };
+        }
+        return { valid: true, normalized: parsed.toString() };
+      } catch {
+        return { valid: false, error: 'Please enter a valid URL.' };
+      }
+    }
+
+    function formatDate(ts) {
+      if (!ts) return 'Just now';
+      try {
+        const d = new Date(Number(ts));
+        if (isNaN(d.getTime())) return 'Just now';
+        return new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }).format(d);
+      } catch { return '-'; }
+    }
+
+    function getNextId(prefix, existing) {
+      let max = 0;
+      const re = new RegExp(`^${prefix}(\\d+)$`, 'i');
+      existing.forEach(id => {
+        const m = String(id).match(re);
+        if (m) max = Math.max(max, parseInt(m[1], 10));
+      });
+      return `${prefix}${String(max + 1).padStart(3, '0')}`;
+    }
+
+    function buildRedirectUrl(qrId) {
+      const cleanBase = state.baseUrl.replace(/\/+$/, '');
+      if (state.urlFormat === 'path') return `${cleanBase}/r/${encodeURIComponent(qrId)}`;
+      return `${cleanBase}/?r=${encodeURIComponent(qrId)}`;
+    }
+
+    function makeQrSvg(text, size = 200) {
+      const qr = qrcode(0, 'H');
+      qr.addData(text);
+      qr.make();
+      const count = qr.getModuleCount();
+      const margin = 2;
+      const total = count + margin * 2;
+      let path = '';
+      for (let r = 0; r < count; r++) {
+        for (let c = 0; c < count; c++) {
+          if (qr.isDark(r, c)) path += `M${c + margin},${r + margin}h1v1h-1z`;
+        }
+      }
+      return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${total} ${total}" width="${size}" height="${size}" shape-rendering="crispEdges"><rect width="${total}" height="${total}" fill="#ffffff"/><path d="${path}" fill="#0f172a"/></svg>`;
+    }
+
+    function downloadQrPng(text, fileName) {
+      const size = 1024;
+      const qr = qrcode(0, 'H');
+      qr.addData(text);
+      qr.make();
+      const count = qr.getModuleCount();
+      const margin = 3;
+      const total = count + margin * 2;
+      const cell = size / total;
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, size, size);
+      ctx.fillStyle = '#0f172a';
+      for (let r = 0; r < count; r++) {
+        for (let c = 0; c < count; c++) {
+          if (qr.isDark(r, c)) {
+            ctx.fillRect(Math.floor((c + margin) * cell), Math.floor((r + margin) * cell), Math.ceil(cell), Math.ceil(cell));
+          }
+        }
+      }
+      const a = document.createElement('a');
+      a.href = canvas.toDataURL('image/png');
+      a.download = `${fileName}.png`;
+      a.click();
+      showToast('success', 'PNG Downloaded', `${fileName}.png`);
+    }
+
+    function downloadQrSvg(text, fileName) {
+      const svg = makeQrSvg(text, 1024);
+      const blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${fileName}.svg`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('success', 'SVG Downloaded', `${fileName}.svg`);
+    }
+
+    window.copyText = async (text, label = 'Copied') => {
+      try {
+        await navigator.clipboard.writeText(text);
+        showToast('success', label, text);
+      } catch {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        ta.remove();
+        showToast('success', label, text);
+      }
+    };
+
+    // ===================== PUBLIC REDIRECT =====================
+    function getInitialRouteQrId() {
+      const params = new URLSearchParams(window.location.search);
+      const q = params.get('r');
+      if (q && /^[A-Za-z0-9_-]+$/.test(q)) return q.toUpperCase();
+
+      const hMatch = window.location.hash.match(/^#\/?r\/([A-Za-z0-9_-]+)\/?$/i);
+      if (hMatch) return hMatch[1].toUpperCase();
+
+      const pMatch = window.location.pathname.match(/\/r\/([A-Za-z0-9_-]+)\/?$/i);
+      if (pMatch) return pMatch[1].toUpperCase();
+
+      return null;
+    }
+
+    window.goHomeFromRedirect = () => {
+      window.location.href = window.location.pathname.replace(/\/r\/.*$/, '/');
+    };
+
+    async function handlePublicRedirect(qrId) {
+      document.getElementById('boot-loader').classList.add('hidden-view');
+      document.getElementById('redirect-view').classList.remove('hidden-view');
+      document.getElementById('redirect-qr-id').textContent = qrId;
+      document.getElementById('nf-qr-id').textContent = qrId;
+      lucide.createIcons();
+
+      try {
+        const snap = await get(ref(db, `redirects/${qrId}`));
+        if (!snap.exists()) {
+          document.getElementById('redirect-loading').classList.add('hidden');
+          document.getElementById('redirect-not-found').classList.remove('hidden');
+          return;
+        }
+        const data = snap.val();
+        if (!data || data.status === 'deleted' || !data.destinationUrl) {
+          document.getElementById('redirect-loading').classList.add('hidden');
+          document.getElementById('redirect-not-found').classList.remove('hidden');
+          return;
+        }
+        const val = validateUrl(data.destinationUrl);
+        if (!val.valid) {
+          document.getElementById('redirect-loading').classList.add('hidden');
+          document.getElementById('redirect-not-found').classList.remove('hidden');
+          return;
+        }
+        document.getElementById('redirect-status-title').textContent = 'Redirecting you now...';
+        document.getElementById('redirect-target-url').textContent = val.normalized;
+        document.getElementById('redirect-target-wrap').classList.remove('hidden');
+        const link = document.getElementById('redirect-manual-link');
+        link.href = val.normalized;
+        link.classList.remove('hidden');
+
+        setTimeout(() => window.location.replace(val.normalized), 200);
+      } catch (err) {
+        document.getElementById('redirect-loading').classList.add('hidden');
+        document.getElementById('redirect-error-msg').textContent = err.message || 'Unable to resolve QR redirect.';
+        document.getElementById('redirect-error').classList.remove('hidden');
+      }
+    }
+
+    // ===================== AUTH =====================
+    const authForm = document.getElementById('auth-form');
+    const authErr = document.getElementById('auth-error');
+
+    function updateAuthUI() {
+      const heading = document.getElementById('auth-heading');
+      const sub = document.getElementById('auth-sub');
+      const passWrap = document.getElementById('auth-password-wrap');
+      const passInput = document.getElementById('auth-password');
+      const submitBtn = document.getElementById('auth-submit');
+      const toggleBtn = document.getElementById('auth-toggle-mode');
+      const forgotBtn = document.getElementById('auth-forgot-btn');
+      authErr.classList.add('hidden');
+
+      if (state.authMode === 'login') {
+        heading.textContent = 'Welcome back';
+        sub.textContent = 'Sign in to manage your collections and dynamic QR codes.';
+        passWrap.classList.remove('hidden'); passInput.required = true;
+        submitBtn.textContent = 'Sign In';
+        toggleBtn.textContent = 'Create an account';
+        forgotBtn.classList.remove('hidden');
+      } else if (state.authMode === 'signup') {
+        heading.textContent = 'Create your account';
+        sub.textContent = 'Start managing permanent dynamic QR codes.';
+        passWrap.classList.remove('hidden'); passInput.required = true;
+        submitBtn.textContent = 'Create Account';
+        toggleBtn.textContent = 'Already have an account? Sign in';
+        forgotBtn.classList.add('hidden');
+      } else {
+        heading.textContent = 'Reset Password';
+        sub.textContent = 'Enter your email to receive a password reset link.';
+        passWrap.classList.add('hidden'); passInput.required = false;
+        submitBtn.textContent = 'Send Reset Link';
+        toggleBtn.textContent = 'Back to Sign In';
+        forgotBtn.classList.add('hidden');
+      }
+    }
+
+    document.getElementById('auth-toggle-mode').onclick = () => {
+      state.authMode = state.authMode === 'login' ? 'signup' : 'login';
+      updateAuthUI();
+    };
+    document.getElementById('auth-forgot-btn').onclick = () => {
+      state.authMode = 'forgot';
+      updateAuthUI();
+    };
+
+    authForm.onsubmit = async (e) => {
+      e.preventDefault();
+      authErr.classList.add('hidden');
+      const email = document.getElementById('auth-email').value.trim();
+      const password = document.getElementById('auth-password').value;
+      const btn = document.getElementById('auth-submit');
+      btn.disabled = true; btn.textContent = 'Please wait...';
+      try {
+        if (state.authMode === 'login') {
+          await signInWithEmailAndPassword(auth, email, password);
+          showToast('success', 'Signed in successfully');
+        } else if (state.authMode === 'signup') {
+          if (password.length < 6) throw new Error('Password must be at least 6 characters.');
+          await createUserWithEmailAndPassword(auth, email, password);
+          showToast('success', 'Account created!');
+        } else {
+          await sendPasswordResetEmail(auth, email);
+          showToast('success', 'Reset email sent', 'Check your inbox.');
+          state.authMode = 'login';
+        }
+      } catch (err) {
+        authErr.textContent = err.message.replace('Firebase: ', '');
+        authErr.classList.remove('hidden');
+      } finally {
+        btn.disabled = false;
+        updateAuthUI();
+      }
+    };
+
+    window.handleLogout = async () => {
+      cleanupListeners();
+      await signOut(auth);
+      showToast('info', 'Logged out');
+    };
+
+    // ===================== REALTIME DATABASE LISTENERS =====================
+    function cleanupListeners() {
+      if (state.colRef) { off(state.colRef); state.colRef = null; }
+      if (state.qrRef) { off(state.qrRef); state.qrRef = null; }
+      state.collections = [];
+      state.qrCodes = [];
+    }
+
+    function startListeners(uid) {
+      cleanupListeners();
+      state.colRef = ref(db, `users/${uid}/collections`);
+      state.qrRef = ref(db, `users/${uid}/qrCodes`);
+
+      onValue(state.colRef, (snap) => {
+        setSyncStatus(true);
+        const val = snap.val() || {};
+        state.collections = Object.keys(val).map(k => ({ id: k, ...val[k] }))
+          .sort((a, b) => (a.cId || a.id).localeCompare(b.cId || b.id));
+        renderPage();
+      }, (err) => {
+        setSyncStatus(false, 'Collections sync error: ' + err.message);
+      });
+
+      onValue(state.qrRef, (snap) => {
+        setSyncStatus(true);
+        const val = snap.val() || {};
+        state.qrCodes = Object.keys(val).map(k => ({ id: k, ...val[k] }));
+        renderPage();
+      }, (err) => {
+        setSyncStatus(false, 'QR sync error: ' + err.message);
+      });
+    }
+
+    function getColById(id) {
+      return state.collections.find(c => c.id === id) || null;
+    }
+
+    // ===================== NAVIGATION =====================
+    window.toggleSidebar = (open) => {
+      const sb = document.getElementById('sidebar');
+      const ov = document.getElementById('sidebar-overlay');
+      if (open) { sb.classList.remove('-translate-x-full'); ov.classList.remove('hidden'); }
+      else { sb.classList.add('-translate-x-full'); ov.classList.add('hidden'); }
+    };
+
+    window.navigate = (page, colId = null) => {
+      state.page = page;
+      state.activeCollectionId = colId;
+      if (page === 'qrcodes' && !colId) state.filterCollection = 'all';
+      toggleSidebar(false);
+      renderPage();
+    };
+
+    // ===================== MODALS =====================
+    window.closeModal = () => {
+      document.getElementById('modal-backdrop').classList.add('hidden');
+      document.getElementById('modal-box').innerHTML = '';
+    };
+    document.getElementById('modal-backdrop').addEventListener('click', (e) => {
+      if (e.target.id === 'modal-backdrop') closeModal();
+    });
+
+    function openModal(html) {
+      document.getElementById('modal-box').innerHTML = html;
+      document.getElementById('modal-backdrop').classList.remove('hidden');
+      lucide.createIcons();
+    }
+
+    // Collection Modal
+    window.openCollectionModal = (colId = null) => {
+      const existing = colId ? getColById(colId) : null;
+      const nextCId = existing ? (existing.cId || existing.id) : getNextId('C', state.collections.map(c => c.cId || c.id));
+      openModal(`
+        <div class="p-4 sm:p-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+          <h3 class="font-semibold text-base">${existing ? 'Edit Collection' : 'Create Collection'}</h3>
+          <button onclick="closeModal()" class="w-8 h-8 inline-flex items-center justify-center rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800"><i data-lucide="x" class="w-4 h-4"></i></button>
+        </div>
+        <form id="col-form" class="p-4 sm:p-5 space-y-4">
+          <div class="grid grid-cols-3 gap-3">
+            <div>
+              <label class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">C ID</label>
+              <input name="cId" value="${escapeHtml(nextCId)}" ${existing ? 'readonly' : 'required'}
+                class="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 font-mono text-sm uppercase" />
+            </div>
+            <div class="col-span-2">
+              <label class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Collection Name</label>
+              <input name="name" value="${escapeHtml(existing?.name || '')}" required placeholder="e.g., Personal, Business"
+                class="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Description (Optional)</label>
+            <textarea name="description" rows="2" placeholder="What is this collection for?"
+              class="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">${escapeHtml(existing?.description || '')}</textarea>
+          </div>
+          <div id="col-form-err" class="hidden text-xs text-rose-600 bg-rose-50 dark:bg-rose-900/20 px-3 py-2 rounded-lg break-words"></div>
+          <div class="flex items-center justify-end gap-2 pt-2">
+            <button type="button" onclick="closeModal()" class="min-h-[40px] px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-medium">Cancel</button>
+            <button id="col-save-btn" type="submit" class="min-h-[40px] px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium">${existing ? 'Save Changes' : 'Create'}</button>
+          </div>
+        </form>
+      `);
+      document.getElementById('col-form').onsubmit = async (e) => {
+        e.preventDefault();
+        const errBox = document.getElementById('col-form-err');
+        const btn = document.getElementById('col-save-btn');
+        errBox.classList.add('hidden');
+        const fd = new FormData(e.target);
+        const cId = fd.get('cId').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+        const name = fd.get('name').trim();
+        const description = fd.get('description').trim();
+        if (!cId || !name) return;
+        btn.disabled = true; btn.textContent = 'Saving...';
+        try {
+          const targetRef = ref(db, `users/${state.user.uid}/collections/${existing ? existing.id : cId}`);
+          if (existing) {
+            await update(targetRef, { name, description, updatedAt: Date.now() });
+            showToast('success', 'Collection updated');
+          } else {
+            await set(targetRef, { cId, name, description, createdAt: Date.now(), updatedAt: Date.now() });
+            showToast('success', 'Collection created', `${cId} - ${name}`);
+          }
+          closeModal();
+        } catch (err) {
+          errBox.textContent = err.message;
+          errBox.classList.remove('hidden');
+          btn.disabled = false; btn.textContent = existing ? 'Save Changes' : 'Create';
+        }
+      };
+    };
+
+    // QR Code Modal
+    window.openQrModal = (qrId = null, defaultColId = null) => {
+      if (state.collections.length === 0) {
+        showToast('info', 'Create a Collection first', 'Every QR code belongs to a C ID.');
+        openCollectionModal();
+        return;
+      }
+      const existing = qrId ? state.qrCodes.find(q => q.id === qrId) : null;
+      const nextQrId = existing ? (existing.qrId || existing.id) : getNextId('QR', state.qrCodes.map(q => q.qrId || q.id));
+      const selectedCol = existing ? existing.collectionId : (defaultColId || state.activeCollectionId || state.collections[0].id);
+      const previewUrl = existing ? (existing.redirectUrl || buildRedirectUrl(nextQrId)) : buildRedirectUrl(nextQrId);
+
+      openModal(`
+        <div class="p-4 sm:p-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+          <h3 class="font-semibold text-base">${existing ? 'Edit Dynamic QR' : 'Create Dynamic QR'}</h3>
+          <button onclick="closeModal()" class="w-8 h-8 inline-flex items-center justify-center rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800"><i data-lucide="x" class="w-4 h-4"></i></button>
+        </div>
+        <form id="qr-form" class="p-4 sm:p-5 space-y-4">
+          ${existing ? `
+            <div class="flex items-center gap-3 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
+              <div class="p-1.5 bg-white rounded-lg border border-slate-200 shrink-0">${makeQrSvg(previewUrl, 68)}</div>
+              <div class="min-w-0 text-xs space-y-1">
+                <p class="font-semibold text-slate-900 dark:text-slate-100">Permanent QR Image</p>
+                <p class="text-slate-500 dark:text-slate-400">Changing the URL will <strong>not</strong> change this QR image.</p>
+                <p class="font-mono text-indigo-600 dark:text-indigo-400 break-all">${escapeHtml(previewUrl)}</p>
+              </div>
+            </div>
+          ` : ''}
+          <div class="grid grid-cols-3 gap-3">
+            <div>
+              <label class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">QR ID</label>
+              <input name="qrId" value="${escapeHtml(nextQrId)}" ${existing ? 'readonly' : 'required'}
+                class="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 font-mono text-sm uppercase" />
+            </div>
+            <div class="col-span-2">
+              <label class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Collection (C ID)</label>
+              <select name="collectionId" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm">
+                ${state.collections.map(c => `<option value="${escapeHtml(c.id)}" ${c.id === selectedCol ? 'selected' : ''}>${escapeHtml(c.cId || c.id)} - ${escapeHtml(c.name)}</option>`).join('')}
+              </select>
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">QR Name</label>
+            <input name="name" value="${escapeHtml(existing?.name || '')}" required placeholder="e.g., Instagram, Restaurant Menu"
+              class="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1">Destination URL</label>
+            <input name="destinationUrl" value="${escapeHtml(existing?.destinationUrl || '')}" required placeholder="https://instagram.com/yourhandle"
+              class="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+          <div id="qr-form-err" class="hidden text-xs text-rose-600 bg-rose-50 dark:bg-rose-900/20 px-3 py-2 rounded-lg break-words"></div>
+          <div class="flex items-center justify-end gap-2 pt-2">
+            <button type="button" onclick="closeModal()" class="min-h-[40px] px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-medium">Cancel</button>
+            <button id="qr-save-btn" type="submit" class="min-h-[40px] px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium">${existing ? 'Update URL' : 'Create QR'}</button>
+          </div>
+        </form>
+      `);
+
+      document.getElementById('qr-form').onsubmit = async (e) => {
+        e.preventDefault();
+        const fd = new FormData(e.target);
+        const errBox = document.getElementById('qr-form-err');
+        const btn = document.getElementById('qr-save-btn');
+        errBox.classList.add('hidden');
+
+        const targetQrId = (existing ? (existing.qrId || existing.id) : fd.get('qrId')).trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+        const targetColId = fd.get('collectionId');
+        const name = fd.get('name').trim();
+        const val = validateUrl(fd.get('destinationUrl'));
+
+        if (!targetQrId) {
+          errBox.textContent = 'Valid QR ID is required.';
+          errBox.classList.remove('hidden'); return;
+        }
+        if (!val.valid) {
+          errBox.textContent = val.error;
+          errBox.classList.remove('hidden'); return;
+        }
+
+        const now = Date.now();
+        const permanentUrl = existing ? (existing.redirectUrl || buildRedirectUrl(targetQrId)) : buildRedirectUrl(targetQrId);
+        btn.disabled = true; btn.textContent = 'Saving...';
+
+        try {
+          const updates = {};
+          updates[`users/${state.user.uid}/qrCodes/${targetQrId}`] = {
+            qrId: targetQrId,
+            collectionId: targetColId,
+            name,
+            destinationUrl: val.normalized,
+            redirectUrl: permanentUrl,
+            status: 'active',
+            createdAt: existing?.createdAt || now,
+            updatedAt: now
+          };
+          updates[`redirects/${targetQrId}`] = {
+            qrId: targetQrId,
+            ownerUid: state.user.uid,
+            collectionId: targetColId,
+            destinationUrl: val.normalized,
+            status: 'active',
+            createdAt: existing?.createdAt || now,
+            updatedAt: now
+          };
+          await update(ref(db), updates);
+          showToast('success', existing ? 'QR destination updated' : 'Dynamic QR created', `${targetQrId} → ${val.normalized}`);
+          closeModal();
+        } catch (err) {
+          errBox.textContent = err.message || 'Save failed. Check Realtime Database Rules.';
+          errBox.classList.remove('hidden');
+          btn.disabled = false; btn.textContent = existing ? 'Update URL' : 'Create QR';
+        }
+      };
+    };
+
+    // Preview Modal
+    window.openPreviewModal = (qrId) => {
+      const qr = state.qrCodes.find(q => q.id === qrId);
+      if (!qr) return;
+      const col = getColById(qr.collectionId);
+      const rUrl = qr.redirectUrl || buildRedirectUrl(qr.qrId || qr.id);
+      openModal(`
+        <div class="p-4 sm:p-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+          <div class="min-w-0">
+            <h3 class="font-semibold text-base truncate">${escapeHtml(qr.name)}</h3>
+            <p class="text-xs font-mono text-slate-500">${escapeHtml(qr.qrId || qr.id)} • ${escapeHtml(col?.cId || qr.collectionId)}</p>
+          </div>
+          <button onclick="closeModal()" class="w-8 h-8 inline-flex items-center justify-center rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 shrink-0"><i data-lucide="x" class="w-4 h-4"></i></button>
+        </div>
+        <div class="p-5 sm:p-6 flex flex-col items-center gap-4">
+          <div class="p-3 bg-white rounded-2xl border border-slate-200 shadow-sm">${makeQrSvg(rUrl, 210)}</div>
+          <div class="w-full space-y-2.5 text-xs">
+            <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70">
+              <p class="text-slate-500 mb-1">Permanent Redirect URL (Encoded in QR)</p>
+              <div class="flex items-center justify-between gap-2">
+                <a href="${escapeHtml(rUrl)}" target="_blank" class="font-mono text-indigo-600 dark:text-indigo-400 hover:underline truncate">${escapeHtml(rUrl)}</a>
+                <button onclick="copyText('${escapeHtml(rUrl)}', 'Link copied')" class="w-8 h-8 inline-flex items-center justify-center rounded-lg bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 shrink-0"><i data-lucide="copy" class="w-3.5 h-3.5"></i></button>
+              </div>
+            </div>
+            <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70">
+              <p class="text-slate-500 mb-1">Current Destination URL</p>
+              <a href="${escapeHtml(qr.destinationUrl)}" target="_blank" class="text-slate-800 dark:text-slate-200 hover:underline break-all">${escapeHtml(qr.destinationUrl)}</a>
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-2.5 w-full">
+            <button id="dl-png-btn" class="min-h-[42px] inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium">
+              <i data-lucide="download" class="w-4 h-4"></i> PNG
+            </button>
+            <button id="dl-svg-btn" class="min-h-[42px] inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-sm font-medium">
+              <i data-lucide="file-code" class="w-4 h-4"></i> SVG
+            </button>
+          </div>
+        </div>
+      `);
+      document.getElementById('dl-png-btn').onclick = () => downloadQrPng(rUrl, `${qr.qrId || qr.id}-${qr.name.replace(/\s+/g, '-')}`);
+      document.getElementById('dl-svg-btn').onclick = () => downloadQrSvg(rUrl, `${qr.qrId || qr.id}-${qr.name.replace(/\s+/g, '-')}`);
+    };
+
+    // Delete QR Confirm
+    window.confirmDeleteQr = (qrId) => {
+      const qr = state.qrCodes.find(q => q.id === qrId);
+      if (!qr) return;
+      openModal(`
+        <div class="p-6 text-center space-y-4">
+          <div class="w-12 h-12 mx-auto rounded-full bg-rose-100 dark:bg-rose-900/30 flex items-center justify-center text-rose-600"><i data-lucide="trash-2" class="w-6 h-6"></i></div>
+          <div>
+            <h3 class="font-semibold text-lg">Delete QR Code?</h3>
+            <p class="text-sm text-slate-500 mt-1">Delete <strong>${escapeHtml(qr.name)}</strong> (${escapeHtml(qr.qrId || qr.id)}) permanently?</p>
+          </div>
+          <div class="flex justify-center gap-2.5 pt-2">
+            <button onclick="closeModal()" class="min-h-[40px] px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-medium">Cancel</button>
+            <button id="confirm-del-btn" class="min-h-[40px] px-5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-medium">Delete</button>
+          </div>
+        </div>
+      `);
+      document.getElementById('confirm-del-btn').onclick = async () => {
+        try {
+          const updates = {};
+          updates[`users/${state.user.uid}/qrCodes/${qrId}`] = null;
+          updates[`redirects/${qr.qrId || qrId}`] = null;
+          await update(ref(db), updates);
+          showToast('success', 'QR Code deleted');
+          closeModal();
+        } catch (err) {
+          showToast('error', 'Delete failed', err.message);
+        }
+      };
+    };
+
+    // Delete Collection Confirm
+    window.confirmDeleteCollection = (colId) => {
+      const col = getColById(colId);
+      if (!col) return;
+      const children = state.qrCodes.filter(q => q.collectionId === colId);
+      openModal(`
+        <div class="p-6 text-center space-y-4">
+          <div class="w-12 h-12 mx-auto rounded-full bg-rose-100 dark:bg-rose-900/30 flex items-center justify-center text-rose-600"><i data-lucide="folder-x" class="w-6 h-6"></i></div>
+          <div>
+            <h3 class="font-semibold text-lg">Delete Collection?</h3>
+            <p class="text-sm text-slate-500 mt-1">This deletes <strong>${escapeHtml(col.cId || col.id)} - ${escapeHtml(col.name)}</strong> and all <strong>${children.length}</strong> QR codes inside it.</p>
+          </div>
+          <div class="flex justify-center gap-2.5 pt-2">
+            <button onclick="closeModal()" class="min-h-[40px] px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-medium">Cancel</button>
+            <button id="confirm-del-col" class="min-h-[40px] px-5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-medium">Delete All</button>
+          </div>
+        </div>
+      `);
+      document.getElementById('confirm-del-col').onclick = async () => {
+        try {
+          const updates = {};
+          updates[`users/${state.user.uid}/collections/${colId}`] = null;
+          children.forEach(q => {
+            updates[`users/${state.user.uid}/qrCodes/${q.id}`] = null;
+            updates[`redirects/${q.qrId || q.id}`] = null;
+          });
+          await update(ref(db), updates);
+          if (state.activeCollectionId === colId) state.activeCollectionId = null;
+          showToast('success', 'Collection deleted');
+          closeModal();
+        } catch (err) {
+          showToast('error', 'Delete failed', err.message);
+        }
+      };
+    };
+
+    // ===================== RENDER =====================
+    function getFilteredQrs(colFilter = state.filterCollection) {
+      let list = [...state.qrCodes];
+      if (colFilter && colFilter !== 'all') list = list.filter(q => q.collectionId === colFilter);
+      const s = state.search.trim().toLowerCase();
+      if (s) {
+        list = list.filter(q => {
+          const col = getColById(q.collectionId);
+          return (q.name || '').toLowerCase().includes(s) ||
+                 (q.qrId || q.id || '').toLowerCase().includes(s) ||
+                 (col?.name || '').toLowerCase().includes(s) ||
+                 (q.destinationUrl || '').toLowerCase().includes(s);
+        });
+      }
+      if (state.sortBy === 'newest') list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+      if (state.sortBy === 'oldest') list.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+      if (state.sortBy === 'updated') list.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+      return list;
+    }
+
+    function renderQrCard(q) {
+      const col = getColById(q.collectionId);
+      const rUrl = q.redirectUrl || buildRedirectUrl(q.qrId || q.id);
+      const qid = escapeHtml(q.id);
+      return `
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 flex flex-col gap-3 hover:border-indigo-300 dark:hover:border-indigo-700 transition-colors">
+          <div class="flex items-start gap-3">
+            <button onclick="openPreviewModal('${qid}')" class="p-1.5 bg-white rounded-xl border border-slate-200 shrink-0 hover:opacity-90" title="Preview QR">
+              ${makeQrSvg(rUrl, 64)}
+            </button>
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <span class="px-2 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300 font-mono text-[11px] font-semibold">${escapeHtml(q.qrId || q.id)}</span>
+                <span class="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[11px] font-medium">${escapeHtml(col?.cId || q.collectionId)}</span>
+                <span class="w-2 h-2 rounded-full bg-emerald-500 ml-auto" title="Active"></span>
+              </div>
+              <h4 class="font-semibold text-sm mt-1.5 truncate">${escapeHtml(q.name)}</h4>
+              <p class="text-xs text-slate-500 dark:text-slate-400 truncate mt-0.5">${escapeHtml(q.destinationUrl)}</p>
+              <p class="text-[11px] text-slate-400 mt-1">Updated: ${formatDate(q.updatedAt || q.createdAt)}</p>
+            </div>
+          </div>
+          <div class="grid grid-cols-4 gap-1.5 pt-2.5 border-t border-slate-100 dark:border-slate-800">
+            <button onclick="copyText('${escapeHtml(rUrl)}', 'Link copied')" class="btn-action bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200">
+              <i data-lucide="copy"></i><span>Copy</span>
+            </button>
+            <button onclick="openPreviewModal('${qid}')" class="btn-action bg-indigo-50 dark:bg-indigo-900/30 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 text-indigo-700 dark:text-indigo-300">
+              <i data-lucide="qr-code"></i><span>QR</span>
+            </button>
+            <button onclick="openQrModal('${qid}')" class="btn-action bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200">
+              <i data-lucide="pencil"></i><span>Edit</span>
+            </button>
+            <button onclick="confirmDeleteQr('${qid}')" class="btn-action bg-rose-50 dark:bg-rose-900/20 hover:bg-rose-100 dark:hover:bg-rose-900/40 text-rose-600 dark:text-rose-400">
+              <i data-lucide="trash-2"></i><span>Del</span>
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderPage() {
+      if (!state.user) return;
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        const active = btn.dataset.nav === state.page;
+        btn.className = `nav-btn w-full min-h-[42px] flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors ${
+          active ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-300'
+                 : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
+        }`;
+      });
+
+      const titleMap = { dashboard: 'Dashboard', collections: 'My Collections', qrcodes: 'All QR Codes', settings: 'Settings' };
+      document.getElementById('page-title').textContent = state.activeCollectionId && state.page === 'collections'
+        ? (getColById(state.activeCollectionId)?.name || 'Collection')
+        : titleMap[state.page];
+
+      const main = document.getElementById('main-content');
+
+      if (state.page === 'dashboard') {
+        const recent = [...state.qrCodes].sort((a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0)).slice(0, 6);
+        main.innerHTML = `
+          <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-6">
+            <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5">
+              <p class="text-xs text-slate-500 font-medium">Total Collections</p>
+              <p class="text-2xl sm:text-3xl font-bold mt-1">${state.collections.length}</p>
+            </div>
+            <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5">
+              <p class="text-xs text-slate-500 font-medium">Total QR Codes</p>
+              <p class="text-2xl sm:text-3xl font-bold mt-1">${state.qrCodes.length}</p>
+            </div>
+            <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5">
+              <p class="text-xs text-slate-500 font-medium">Active QR Codes</p>
+              <p class="text-2xl sm:text-3xl font-bold mt-1 text-emerald-600 dark:text-emerald-400">${state.qrCodes.filter(q => q.status !== 'deleted').length}</p>
+            </div>
+            <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5">
+              <p class="text-xs text-slate-500 font-medium">Recently Updated</p>
+              <p class="text-2xl sm:text-3xl font-bold mt-1 text-indigo-600 dark:text-indigo-400">${recent.length}</p>
+            </div>
+          </div>
+          <div class="flex items-center justify-between mb-4">
+            <h2 class="font-semibold text-base">Recently Updated QR Codes</h2>
+            <button onclick="openCollectionModal()" class="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline py-1">+ New Collection</button>
+          </div>
+          ${recent.length ? `<div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">${recent.map(renderQrCard).join('')}</div>` : `
+            <div class="bg-white dark:bg-slate-900 border border-dashed border-slate-300 dark:border-slate-700 rounded-2xl p-8 text-center space-y-3">
+              <i data-lucide="qr-code" class="w-10 h-10 mx-auto text-slate-400"></i>
+              <p class="font-semibold">No QR codes yet</p>
+              <p class="text-sm text-slate-500">Create a collection first, then add your permanent dynamic QR codes.</p>
+              <button onclick="openCollectionModal()" class="min-h-[42px] px-5 py-2 rounded-xl bg-indigo-600 text-white text-sm font-medium">Create First Collection</button>
+            </div>
+          `}
+        `;
+      } else if (state.page === 'collections') {
+        if (state.activeCollectionId) {
+          const col = getColById(state.activeCollectionId);
+          if (!col) { state.activeCollectionId = null; renderPage(); return; }
+          const list = getFilteredQrs(col.id);
+          main.innerHTML = `
+            <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
+              <div class="flex items-center gap-3 min-w-0">
+                <button onclick="navigate('collections')" class="w-9 h-9 inline-flex items-center justify-center rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 shrink-0">
+                  <i data-lucide="arrow-left" class="w-4 h-4"></i>
+                </button>
+                <div class="min-w-0">
+                  <div class="flex items-center gap-2">
+                    <span class="px-2 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300 font-mono text-xs font-semibold">${escapeHtml(col.cId || col.id)}</span>
+                    <h2 class="font-bold text-base sm:text-lg truncate">${escapeHtml(col.name)}</h2>
+                  </div>
+                  <p class="text-xs text-slate-500 truncate">${escapeHtml(col.description || 'No description')} • ${list.length} QR codes</p>
+                </div>
+              </div>
+              <button onclick="openQrModal(null, '${escapeHtml(col.id)}')" class="min-h-[40px] inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium shrink-0">
+                <i data-lucide="plus" class="w-4 h-4"></i> Create QR
+              </button>
+            </div>
+            ${list.length ? `<div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">${list.map(renderQrCard).join('')}</div>` : `
+              <div class="bg-white dark:bg-slate-900 border border-dashed border-slate-300 dark:border-slate-700 rounded-2xl p-8 text-center space-y-2">
+                <p class="font-semibold">No QR codes in this collection</p>
+                <p class="text-sm text-slate-500">Tap "Create QR" to add your first permanent dynamic QR code.</p>
+              </div>
+            `}
+          `;
+        } else {
+          main.innerHTML = `
+            <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
+              <p class="text-sm text-slate-500">Organize QR codes with unique Collection IDs (C ID).</p>
+              <button onclick="openCollectionModal()" class="min-h-[40px] inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium">
+                <i data-lucide="folder-plus" class="w-4 h-4"></i> New Collection
+              </button>
+            </div>
+            ${state.collections.length ? `
+              <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+                ${state.collections.map(col => {
+                  const count = state.qrCodes.filter(q => q.collectionId === col.id).length;
+                  return `
+                    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 flex flex-col gap-4 hover:border-indigo-300 dark:hover:border-indigo-700 transition-colors">
+                      <div class="flex items-start justify-between gap-2">
+                        <div class="cursor-pointer flex-1 min-w-0" onclick="navigate('collections', '${escapeHtml(col.id)}')">
+                          <span class="px-2 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300 font-mono text-xs font-semibold">${escapeHtml(col.cId || col.id)}</span>
+                          <h3 class="font-semibold text-base mt-2 truncate">${escapeHtml(col.name)}</h3>
+                          <p class="text-xs text-slate-500 mt-0.5 line-clamp-2">${escapeHtml(col.description || 'No description')}</p>
+                        </div>
+                        <div class="flex items-center gap-1 shrink-0">
+                          <button onclick="openCollectionModal('${escapeHtml(col.id)}')" class="w-8 h-8 inline-flex items-center justify-center rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
+                          <button onclick="confirmDeleteCollection('${escapeHtml(col.id)}')" class="w-8 h-8 inline-flex items-center justify-center rounded-lg bg-rose-50 dark:bg-rose-900/20 text-rose-600"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+                        </div>
+                      </div>
+                      <div class="flex items-center justify-between pt-3 border-t border-slate-100 dark:border-slate-800 text-xs">
+                        <span class="text-slate-500 font-medium">${count} QR code${count === 1 ? '' : 's'}</span>
+                        <button onclick="navigate('collections', '${escapeHtml(col.id)}')" class="font-semibold text-indigo-600 dark:text-indigo-400 hover:underline inline-flex items-center gap-1 py-1">Open <i data-lucide="chevron-right" class="w-3.5 h-3.5"></i></button>
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            ` : `
+              <div class="bg-white dark:bg-slate-900 border border-dashed border-slate-300 dark:border-slate-700 rounded-2xl p-8 text-center space-y-3">
+                <i data-lucide="folder" class="w-10 h-10 mx-auto text-slate-400"></i>
+                <p class="font-semibold">No collections yet</p>
+                <button onclick="openCollectionModal()" class="min-h-[42px] px-5 py-2 rounded-xl bg-indigo-600 text-white text-sm font-medium">Create First Collection</button>
+              </div>
+            `}
+          `;
+        }
+      } else if (state.page === 'qrcodes') {
+        const list = getFilteredQrs();
+        main.innerHTML = `
+          <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-3.5 mb-5 grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <input id="qr-search" value="${escapeHtml(state.search)}" placeholder="Search by QR Name, ID, or Collection..."
+              class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            <select id="qr-filter-col" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm">
+              <option value="all" ${state.filterCollection === 'all' ? 'selected' : ''}>All Collections</option>
+              ${state.collections.map(c => `<option value="${escapeHtml(c.id)}" ${state.filterCollection === c.id ? 'selected' : ''}>${escapeHtml(c.cId || c.id)} - ${escapeHtml(c.name)}</option>`).join('')}
+            </select>
+            <select id="qr-sort" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm">
+              <option value="newest" ${state.sortBy === 'newest' ? 'selected' : ''}>Sort: Newest</option>
+              <option value="oldest" ${state.sortBy === 'oldest' ? 'selected' : ''}>Sort: Oldest</option>
+              <option value="updated" ${state.sortBy === 'updated' ? 'selected' : ''}>Sort: Recently Updated</option>
+            </select>
+          </div>
+          ${list.length ? `<div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">${list.map(renderQrCard).join('')}</div>` : `
+            <div class="bg-white dark:bg-slate-900 border border-dashed border-slate-300 dark:border-slate-700 rounded-2xl p-8 text-center text-sm text-slate-500">No matching QR codes found.</div>
+          `}
+        `;
+        const searchInp = document.getElementById('qr-search');
+        searchInp.oninput = (e) => {
+          state.search = e.target.value;
+          renderPage();
+          const ni = document.getElementById('qr-search');
+          ni.focus();
+          ni.setSelectionRange(ni.value.length, ni.value.length);
         };
+        document.getElementById('qr-filter-col').onchange = (e) => { state.filterCollection = e.target.value; renderPage(); };
+        document.getElementById('qr-sort').onchange = (e) => { state.sortBy = e.target.value; renderPage(); };
+      } else if (state.page === 'settings') {
+        main.innerHTML = `
+          <div class="max-w-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 sm:p-6 space-y-5">
+            <div>
+              <h2 class="font-semibold text-base">Redirect Base Domain &amp; Format</h2>
+              <p class="text-xs text-slate-500 mt-1">Use <strong>Query Format (/?r=QR001)</strong> for HopWeb, GitHub Pages, or Vercel. Use <strong>Clean Path (/r/QR001)</strong> only with rewrite rules.</p>
+            </div>
+            <div class="space-y-1.5">
+              <label class="block text-xs font-medium">Base URL</label>
+              <input id="setting-base-url" value="${escapeHtml(state.baseUrl)}" placeholder="https://eds-dinamic-qr.web.app"
+                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            </div>
+            <div class="space-y-1.5">
+              <label class="block text-xs font-medium">Redirect URL Format</label>
+              <select id="setting-url-format" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm">
+                <option value="query" ${state.urlFormat === 'query' ? 'selected' : ''}>Query Format — /?r=QR001 (Recommended)</option>
+                <option value="path" ${state.urlFormat === 'path' ? 'selected' : ''}>Clean Path — /r/QR001 (Firebase Hosting)</option>
+              </select>
+            </div>
+            <button id="save-settings-btn" class="min-h-[42px] px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium">Save Settings</button>
+          </div>
+        `;
+        document.getElementById('save-settings-btn').onclick = () => {
+          const val = document.getElementById('setting-base-url').value.trim().replace(/\/+$/, '');
+          const fmt = document.getElementById('setting-url-format').value;
+          if (!val) return;
+          state.baseUrl = val;
+          state.urlFormat = fmt;
+          localStorage.setItem('eds_base_url', val);
+          localStorage.setItem('eds_url_format', fmt);
+          showToast('success', 'Settings saved', `Format: ${fmt === 'query' ? '?r=QR001' : '/r/QR001'}`);
+        };
+      }
+      lucide.createIcons();
+    }
 
-        // --- State Variables ---
-        let mode = 'create'; // 'create' or 'take'
-        let creatorName = '';
-        let friendName = '';
-        let selectedLang = 'english';
-        let currentStep = 0;
-        let answers = [];
-        let correctAnswers = [];
-
-        // --- Initialization ---
-        function init() {
-            const urlParams = new URLSearchParams(window.location.search);
-            const qData = urlParams.get('q');
-            
-            if (qData) {
-                try {
-                    // Decode the quiz data from URL
-                    const decoded = JSON.parse(decodeURIComponent(atob(qData)));
-                    mode = 'take';
-                    creatorName = decoded.n;
-                    correctAnswers = decoded.a;
-                    
-                    document.getElementById('display-creator-name').innerText = creatorName;
-                    showScreen('screen-take-home');
-                } catch (e) {
-                    alert('Invalid Quiz Link!');
-                    showScreen('screen-home');
-                }
-            } else {
-                showScreen('screen-home');
-            }
+    // ===================== BOOT =====================
+    const initialQrId = getInitialRouteQrId();
+    if (initialQrId) {
+      handlePublicRedirect(initialQrId);
+    } else {
+      onAuthStateChanged(auth, (user) => {
+        document.getElementById('boot-loader').classList.add('hidden-view');
+        if (user) {
+          state.user = user;
+          document.getElementById('auth-view').classList.add('hidden-view');
+          document.getElementById('app-view').classList.remove('hidden-view');
+          document.getElementById('user-email-display').textContent = user.email || user.uid;
+          startListeners(user.uid);
+        } else {
+          state.user = null;
+          cleanupListeners();
+          document.getElementById('app-view').classList.add('hidden-view');
+          document.getElementById('auth-view').classList.remove('hidden-view');
+          updateAuthUI();
+          lucide.createIcons();
         }
-
-        // --- Navigation ---
-        function showScreen(id) {
-            document.querySelectorAll('.screen').forEach(s => s.classList.add('hidden'));
-            document.getElementById(id).classList.remove('hidden');
-        }
-
-        // --- Actions ---
-        function startCreate() {
-            const nameInput = document.getElementById('creator-name').value.trim();
-            if (!nameInput) return alert('Please enter your name');
-            creatorName = nameInput;
-            showScreen('screen-lang');
-        }
-
-        function startTake() {
-            const nameInput = document.getElementById('friend-name').value.trim();
-            if (!nameInput) return alert('Please enter your name');
-            friendName = nameInput;
-            showScreen('screen-lang');
-        }
-
-        function selectLang(lang) {
-            selectedLang = lang;
-            currentStep = 0;
-            answers = [];
-            showScreen('screen-quiz');
-            renderQuestion();
-        }
-
-        function renderQuestion() {
-            const qData = QUESTIONS[selectedLang][currentStep];
-            document.getElementById('question-counter').innerText = `Question ${currentStep + 1} of 10`;
-            document.getElementById('progress-bar').style.width = `${((currentStep + 1) / 10) * 100}%`;
-            document.getElementById('question-text').innerText = qData.q;
-            
-            const container = document.getElementById('choices-container');
-            container.innerHTML = '';
-            
-            qData.c.forEach((choice, index) => {
-                const btn = document.createElement('button');
-                btn.className = 'choice-btn w-full text-left px-6 py-4 rounded-2xl border-2 border-slate-200 bg-white text-lg font-medium text-slate-700';
-                btn.innerText = choice;
-                btn.onclick = () => handleAnswer(index);
-                container.appendChild(btn);
-            });
-        }
-
-        function handleAnswer(index) {
-            answers[currentStep] = index;
-            
-            // Visual feedback
-            const btns = document.querySelectorAll('.choice-btn');
-            btns.forEach(b => b.classList.remove('selected'));
-            btns[index].classList.add('selected');
-
-            setTimeout(() => {
-                if (currentStep < 9) {
-                    currentStep++;
-                    renderQuestion();
-                } else {
-                    finishQuiz();
-                }
-            }, 300);
-        }
-
-        function finishQuiz() {
-            if (mode === 'create') {
-                // Generate shareable link
-                const dataToEncode = { n: creatorName, a: answers };
-                const encoded = btoa(encodeURIComponent(JSON.stringify(dataToEncode)));
-                const link = window.location.origin + window.location.pathname + '?q=' + encoded;
-                
-                document.getElementById('share-link').value = link;
-                showScreen('screen-share');
-            } else {
-                // Calculate score
-                let score = 0;
-                for (let i = 0; i < 10; i++) {
-                    if (answers[i] === correctAnswers[i]) score++;
-                }
-                
-                document.getElementById('final-score').innerText = score;
-                
-                let msg = "";
-                if(score === 10) msg = "Perfect! You are true best friends! 🎉";
-                else if(score >= 7) msg = "Awesome! You know them very well! 👏";
-                else if(score >= 4) msg = "Not bad, but you can do better! 👍";
-                else msg = "Oops! Do you even know them? 😅";
-                
-                document.getElementById('result-message').innerText = msg;
-                showScreen('screen-result');
-            }
-        }
-
-        function copyLink() {
-            const linkInput = document.getElementById('share-link');
-            linkInput.select();
-            document.execCommand('copy');
-            alert('Link copied to clipboard!');
-        }
-
-        function shareWhatsApp() {
-            const link = document.getElementById('share-link').value;
-            const text = `Hey! I created a quiz to see how well you know me. Take it here: ${link}`;
-            window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank');
-        }
-
-        // Start the app
-        init();
-    </script>
+      });
+    }
+  </script>
 </body>
 </html>
